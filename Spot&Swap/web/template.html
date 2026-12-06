@@ -1,0 +1,343 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Spot&amp;Swap AI Privacy Guard</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Archivo:wght@500;800&family=IBM+Plex+Sans:wght@400;600&family=IBM+Plex+Mono:wght@400;500&display=swap" rel="stylesheet">
+<style>
+/* VOICE everyday tool for students, calm and exact
+   IDEA a document going through redaction: highlighter marks, then black bars
+   PICTURE the live editor marked up, beside the redacted copy ready to paste
+   COLOUR white paper, black ink, highlighter yellow/orange/red by severity, black redaction chips
+   TYPE Archivo 800 titles, IBM Plex Sans text, IBM Plex Mono for the documents
+   LAYOUT laptop: editor | safe copy, findings below; phone: title, editor, meter, safe copy, findings */
+:root{color-scheme:light dark;--bg:light-dark(#ffffff,#121314);--ink:light-dark(#141414,#ecebe7);--mute:light-dark(#5d5d5a,#a9a8a2);--line:light-dark(#dedcd5,#33332f);--panel:light-dark(#f6f5f1,#1b1c1d);--crit:light-dark(#ff6b5e,#c2382d);--high:light-dark(#ffb547,#a86a12);--med:light-dark(#ffe45c,#8a7a12);--bar:light-dark(#141414,#ecebe7);--barInk:light-dark(#ffffff,#141414);--ok:light-dark(#1f8a4c,#5fd394)}
+:root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
+*{box-sizing:border-box;min-width:0}
+html,body{margin:0}
+body{background:var(--bg);color:var(--ink);font:16px/1.55 "IBM Plex Sans",system-ui,sans-serif;overflow-x:clip}
+h1,h2,h3{font-family:Archivo,system-ui,sans-serif;font-weight:800;letter-spacing:-.02em;line-height:1.05;margin:0;text-wrap:balance}
+.band{padding:clamp(20px,3vw,40px) max(5vw,16px)}
+.wrap{max-width:1240px;margin:0 auto}
+button{font:600 15px/1 "IBM Plex Sans",sans-serif;min-height:44px;padding:0 16px;border-radius:8px;border:1.5px solid var(--ink);background:var(--bg);color:var(--ink);cursor:pointer}
+button.primary{background:var(--bar);color:var(--barInk)}
+button:hover{filter:brightness(.94)}button:focus-visible,textarea:focus-visible,input:focus-visible{outline:3px solid var(--high);outline-offset:2px}
+@media (prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important;transition:none!important}}
+</style>
+</head>
+<body>
+
+<style>
+.top{border-bottom:1px solid var(--line);padding-bottom:18px}
+.top .wrap{display:flex;flex-wrap:wrap;align-items:end;justify-content:space-between;gap:12px 24px}
+.top h1{font-size:clamp(32px,4.4vw,48px)}
+.top h1 span{font-weight:500}
+.top p{margin:8px 0 0;color:var(--mute);max-width:60ch}
+.lock{display:flex;align-items:center;gap:8px;font-size:14px;color:var(--mute)}
+.lock svg{flex:none}
+.mode{display:inline-flex;align-items:center;gap:6px;font-weight:600;color:var(--ink)}
+.mode b{width:9px;height:9px;border-radius:50%;background:var(--mute)}
+.mode.on b{background:var(--ok)}
+.lock a{color:inherit}
+</style>
+<header class="band top">
+  <div class="wrap">
+    <div>
+      <h1>Spot&amp;Swap <span>AI privacy guard</span></h1>
+      <p>Paste what you're about to send to an AI chatbot. Spot&amp;Swap marks the private details, explains the risk and gives you a safe copy with placeholders. When the AI replies, it puts your real details back.</p>
+    </div>
+    <div class="lock"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="4" y="10" width="16" height="11" rx="2"/><path d="M8 10V7a4 4 0 0 1 8 0v3"/></svg><span><span class="mode" id="mode"><b></b><span id="mode-t">In-browser engine</span></span> <span id="mode-s">Nothing is saved or sent.</span></span></div>
+  </div>
+</header>
+
+<style>
+.work{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:24px}
+@media(max-width:860px){.work{grid-template-columns:minmax(0,1fr)}}
+.pane h2{font-size:22px}
+.phead{display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:8px;margin-bottom:10px;min-height:44px}
+.acts{display:flex;flex-wrap:wrap;gap:8px}
+.ed{position:relative;height:340px;border:1.5px solid var(--ink);border-radius:10px;background:var(--bg);overflow:hidden}
+.ed .hl,.ed textarea{position:absolute;inset:0;margin:0;padding:16px;font:15px/1.65 "IBM Plex Mono",ui-monospace,monospace;white-space:pre-wrap;overflow-wrap:break-word;word-break:normal;overflow-y:auto;scrollbar-gutter:stable;border:0;border-radius:0}
+.ed .hl{color:transparent;pointer-events:none}
+.ed textarea{background:transparent;color:var(--ink);resize:none;caret-color:var(--ink);width:100%;height:100%}
+.ed textarea:focus-visible{outline:none}
+.ed:focus-within{outline:3px solid var(--high);outline-offset:2px}
+mark{color:transparent;border-radius:3px;padding:0}
+mark.critical{background:var(--crit)}mark.high{background:var(--high)}mark.medium{background:var(--med)}
+.note{font-size:13px;color:var(--mute);margin:8px 0 0}
+.meter{margin-top:16px;display:grid;grid-template-columns:auto minmax(0,1fr);gap:4px 16px;align-items:center}
+.meter .big{font:800 clamp(30px,4vw,40px)/1 Archivo,sans-serif;grid-row:span 2;white-space:nowrap}
+.meter .lbl{font-weight:600}
+.track{height:12px;border-radius:6px;background:var(--panel);border:1px solid var(--line);overflow:hidden}
+.track i{display:block;height:100%;width:0;transition:width .35s ease}
+.tally{display:flex;flex-wrap:wrap;gap:6px 14px;font-size:14px;color:var(--mute);margin-top:8px}
+.tally b{display:inline-block;width:10px;height:10px;border-radius:2px;margin-right:6px;vertical-align:0}
+.out{height:340px;overflow-y:auto;border:1.5px solid var(--line);border-radius:10px;background:var(--panel);padding:16px;font:15px/1.65 "IBM Plex Mono",ui-monospace,monospace;white-space:pre-wrap;overflow-wrap:break-word}
+.chip{background:var(--bar);color:var(--barInk);border-radius:3px;padding:1px 4px;font-size:13px;font-weight:500;white-space:nowrap}
+.warnline{margin-top:10px;font-size:14px;padding:10px 12px;border-left:4px solid var(--high);background:var(--panel)}
+.warnline:empty{display:none}
+.copied{color:var(--ok);font-weight:600;font-size:14px}
+</style>
+<main class="band" style="padding-top:24px">
+  <div class="wrap work">
+    <section class="pane" aria-labelledby="in-h">
+      <div class="phead">
+        <h2 id="in-h">Your prompt</h2>
+        <div class="acts"><button id="btn-example" type="button">Load example</button><button id="btn-clear" type="button">Clear</button></div>
+      </div>
+      <div class="ed"><div class="hl" id="hl" aria-hidden="true"></div><textarea id="input" spellcheck="false" aria-label="Text you plan to send to an AI chatbot"></textarea></div>
+      <p class="note" id="sample-note">Example text with made-up details.</p>
+      <div class="meter" aria-live="polite">
+        <div class="big" id="m-big">0</div>
+        <div class="lbl" id="m-lbl">Safe to send</div>
+        <div class="track"><i id="m-bar"></i></div>
+      </div>
+      <div class="tally"><span><b style="background:var(--crit)"></b>Critical <strong id="t-c">0</strong></span><span><b style="background:var(--high)"></b>High <strong id="t-h">0</strong></span><span><b style="background:var(--med)"></b>Medium <strong id="t-m">0</strong></span></div>
+    </section>
+
+    <section class="pane" aria-labelledby="out-h">
+      <div class="phead">
+        <h2 id="out-h">Safe copy to paste</h2>
+        <div class="acts"><span class="copied" id="copied" aria-live="polite"></span><button class="primary" id="btn-copy" type="button">Copy safe text</button></div>
+      </div>
+      <div class="out" id="output" tabindex="0" aria-label="Redacted text"></div>
+      <div class="warnline" id="warn"></div>
+    </section>
+  </div>
+</main>
+
+<style>
+.finds h2{font-size:clamp(26px,3vw,34px)}
+.finds .sub{color:var(--mute);margin:6px 0 18px}
+.flist{list-style:none;margin:0;padding:0;border-top:1.5px solid var(--ink)}
+.frow{display:grid;grid-template-columns:150px minmax(0,1.1fr) minmax(0,2fr) auto;gap:6px 20px;align-items:start;padding:14px 0;border-bottom:1px solid var(--line)}
+.sev{display:inline-flex;align-items:center;gap:8px;font-size:14px;font-weight:600;text-transform:capitalize}
+.sev b{width:14px;height:14px;border-radius:3px;flex:none}
+.what{font-weight:600}
+.what button{all:unset;cursor:pointer;font-weight:600;text-decoration:underline;text-decoration-thickness:1px;text-underline-offset:3px}
+.what button:focus-visible{outline:3px solid var(--high)}
+.val{display:block;font:14px "IBM Plex Mono",monospace;color:var(--mute);margin-top:4px;overflow-wrap:anywhere}
+.why{font-size:15px}
+.tog{display:flex;align-items:center;gap:8px;font-size:14px;white-space:nowrap;min-height:44px}
+.tog input{width:20px;height:20px;accent-color:var(--bar)}
+.empty{padding:22px 0;color:var(--mute)}
+@media(max-width:700px){.frow{grid-template-columns:minmax(0,1fr) auto}.frow .why{grid-column:1/-1}.frow .what{grid-column:1/-1;grid-row:2}}
+</style>
+<section class="band finds" aria-labelledby="f-h" style="padding-top:8px">
+  <div class="wrap">
+    <h2 id="f-h">What we found and why it matters</h2>
+    <p class="sub" id="f-sub">Tick off anything you're happy to share. Click an item to find it in your text.</p>
+    <ul class="flist" id="flist"></ul>
+  </div>
+</section>
+
+<style>
+.after{background:var(--panel);border-top:1px solid var(--line);border-bottom:1px solid var(--line)}
+.two{display:grid;grid-template-columns:minmax(0,1.15fr) minmax(0,1fr);gap:40px}
+@media(max-width:860px){.two{grid-template-columns:minmax(0,1fr)}}
+.after h2{font-size:clamp(24px,2.6vw,30px)}
+.after p.sub{color:var(--mute);margin:6px 0 14px}
+.after textarea{width:100%;height:150px;border:1.5px solid var(--ink);border-radius:10px;padding:14px;font:15px/1.6 "IBM Plex Mono",monospace;background:var(--bg);color:var(--ink);resize:vertical}
+.restored{margin-top:12px;border:1.5px solid var(--line);border-radius:10px;background:var(--bg);padding:14px;font:15px/1.6 "IBM Plex Mono",monospace;white-space:pre-wrap;overflow-wrap:break-word;min-height:90px}
+.restored ins{text-decoration:none;background:var(--med);color:#141414;border-radius:3px;padding:0 2px}
+.steps{list-style:none;margin:0;padding:0;counter-reset:s}
+.steps li{display:grid;grid-template-columns:32px minmax(0,1fr);gap:12px;padding:10px 0;border-bottom:1px solid var(--line)}
+.steps li::before{counter-increment:s;content:counter(s);font:800 15px/32px Archivo,sans-serif;width:32px;height:32px;text-align:center;border-radius:50%;background:var(--bar);color:var(--barInk)}
+.steps .k{display:block;font-size:13px;color:var(--mute);font-weight:600}
+</style>
+<section class="band after" aria-label="After you send">
+  <div class="wrap two">
+    <div>
+      <h2>Put your details back in the AI's answer</h2>
+      <p class="sub">Paste the chatbot's reply. Placeholders like [IC_1] are swapped back for your real details, here on your device.</p>
+      <textarea id="reply" spellcheck="false" aria-label="The AI's reply"></textarea>
+      <div class="restored" id="restored" aria-live="polite"></div>
+    </div>
+    <div>
+      <h2>Already pasted the original?</h2>
+      <p class="sub">Do these now, most urgent first. The list follows what's in your text.</p>
+      <ol class="steps" id="steps"></ol>
+    </div>
+  </div>
+</section>
+
+<style>
+.how{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1.2fr);gap:40px;align-items:start}
+@media(max-width:860px){.how{grid-template-columns:minmax(0,1fr)}}
+.how h2{font-size:24px;margin-bottom:10px}
+.how p{margin:0 0 10px;max-width:62ch}
+.how dl{margin:0;display:grid;grid-template-columns:max-content minmax(0,1fr);gap:8px 16px}
+.how dt{font-weight:600}.how dd{margin:0;color:var(--mute)}
+.code{position:relative}
+.code pre{margin:0;background:var(--bar);color:var(--barInk);border-radius:10px;padding:16px;font:13.5px/1.6 "IBM Plex Mono",monospace;overflow-x:auto}
+.code button{position:absolute;top:8px;right:8px;min-height:36px;background:var(--barInk);color:var(--bar);border-color:var(--barInk)}
+footer{color:var(--mute);font-size:14px;border-top:1px solid var(--line)}
+</style>
+<section class="band" aria-labelledby="how-h">
+  <div class="wrap how">
+    <div>
+      <h2 id="how-h">How it works</h2>
+      <dl>
+        <dt>Spot</dt><dd>Malaysian-aware rules find MyKad numbers, phone numbers, bank accounts, cards (checked with the Luhn test), passwords, OTPs, addresses, health details and API keys.</dd>
+        <dt>Understand</dt><dd>Each item says what a stranger could do with it, in plain words.</dd>
+        <dt>Redact</dt><dd>Details become placeholders, so the AI can still help with the task.</dd>
+        <dt>Restore</dt><dd>The AI's answer gets your details back, without them ever leaving this page.</dd>
+      </dl>
+    </div>
+    <div>
+      <h2>Same rules as an API</h2>
+      <p>The local FastAPI server runs the same detector, ready for a browser extension, Telegram bot or campus portal. With the server running, full docs are at <a href="http://127.0.0.1:8000/docs">127.0.0.1:8000/docs</a>.</p>
+      <div class="code"><button type="button" id="btn-code">Copy</button><pre id="code">curl -X POST http://127.0.0.1:8000/api/redact \
+  -H "Content-Type: application/json" \
+  -d '{"text":"My IC is 030415-10-1234, call 012-345 6789"}'
+
+{"safe_text":"My IC is [IC_1], call [PHONE_1]",
+ "mapping":{"[IC_1]":"030415-10-1234","[PHONE_1]":"012-345 6789"},
+ "redacted":2,"warnings":[]}</pre></div>
+    </div>
+  </div>
+</section>
+<footer class="band"><div class="wrap">Hackathon demo. Pattern rules catch common formats, not everything: always read before you send.</div></footer>
+
+<script>
+/*ENGINE*/
+</script>
+<script>
+{
+const $ = id => document.getElementById(id);
+const esc = s => s.replace(/[&<>"']/g, c => ({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
+const EXAMPLE = "Hi, can you help me write an email to my bank? My name is Nur Aisyah binti Ahmad, IC 030415-10-1234, phone 012-345 6789, email aisyah.ahmad@gmail.com. My account no is 1642 3398 7710 and my card 4111 1111 1111 1111 was charged twice.\n\nI live at No. 12, Jalan Mawar 3, Taman Sri Mawar, 43000 Kajang, Selangor. My online banking password: Aisyah@2003 and the TAC I got was 482913.\n\nAlso mention I was diagnosed with asthma so I couldn't go to the branch. This is from our CONFIDENTIAL internal report. API key sk-proj-a8F3kL29xQ7mN4pR6tV1wY5z just in case.";
+const VERDICT = { safe: ["Safe to send", "var(--ok)"], low: ["Low risk", "var(--med)"], medium: ["Medium risk", "var(--high)"], high: ["High risk: don't send as is", "var(--crit)"] };
+const input = $("input"), hl = $("hl"), reply = $("reply");
+const keep = new Set();          // finding ids the user chose to keep visible
+let result = { findings: [] }, safe = "", mapping = {}, steps = [], replyEdited = false;
+let apiMode = false, seq = 0, timer = 0;
+
+// ---- engine adapter: local FastAPI server when available, in-browser engine otherwise ----
+async function post(path, body) {
+  const r = await fetch(path, { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(body) });
+  if (!r.ok) throw new Error("HTTP " + r.status);
+  return r.json();
+}
+// Python counts characters (code points), JavaScript counts UTF-16 units: convert when emoji are present.
+function toU16(text) {
+  if (!/[\uD800-\uDFFF]/.test(text)) return i => i;
+  const map = [0]; let u = 0; for (const ch of text) { u += ch.length; map.push(u); } return i => map[i];
+}
+const prune = ids => { for (const id of [...keep]) if (!ids.has(id)) keep.delete(id); };
+function analyzeLocal(text) {
+  const res = TD.scan(text); prune(new Set(res.findings.map(f => f.id)));
+  const red = TD.redact(text, res, keep);
+  return { result: res, safe: red.safe, mapping: red.mapping, steps: res.findings.length ? TD.plan(res) : [] };
+}
+async function analyzeApi(text) {
+  const s = await post("/api/scan", { text });
+  prune(new Set(s.findings.map(f => f.id)));
+  const r = await post("/api/redact", { text, keep_ids: [...keep] });
+  const cv = toU16(text);
+  const findings = s.findings.map(f => { const st = cv(f.start), en = cv(f.end); return { ...f, start: st, end: en, value: text.slice(st, en), ifPasted: f.if_pasted }; });
+  return { result: { findings, score: s.score, verdict: s.verdict }, safe: r.safe_text, mapping: r.mapping, steps: s.if_already_pasted.map(p => ({ t: p.step, type: p.about })) };
+}
+function setMode(on) {
+  apiMode = on;
+  $("mode").classList.toggle("on", on);
+  $("mode-t").textContent = on ? "Connected to local server" : "In-browser engine";
+  $("mode-s").innerHTML = on ? 'Nothing leaves this computer. <a href="/docs">API docs</a>' : "Nothing is saved or sent.";
+}
+function apply(a) { ({ result, safe, mapping, steps } = a); paint(); }
+
+// Paint instantly with the in-browser engine, then confirm with the server (same rules, same result).
+function render() {
+  apply(analyzeLocal(input.value));
+  if (!apiMode) return;
+  clearTimeout(timer);
+  timer = setTimeout(async () => {
+    const my = ++seq, text = input.value;
+    try { const a = await analyzeApi(text); if (my === seq && text === input.value) apply(a); }
+    catch (e) { setMode(false); }
+  }, 150);
+}
+
+function paint() {
+  const text = input.value;
+
+  // highlights behind the editor
+  let h = "", last = 0;
+  for (const f of result.findings) { h += esc(text.slice(last, f.start)) + `<mark class="${f.severity}">${esc(text.slice(f.start, f.end))}</mark>`; last = f.end; }
+  hl.innerHTML = h + esc(text.slice(last)) + "\n ";
+  hl.scrollTop = input.scrollTop;
+
+  // meter
+  const v = VERDICT[result.verdict], c = s => result.findings.filter(f => f.severity === s).length;
+  $("m-big").textContent = result.findings.length + (result.findings.length === 1 ? " item" : " items");
+  $("m-lbl").textContent = v[0];
+  $("m-bar").style.width = Math.max(result.score, result.findings.length ? 6 : 0) + "%";
+  $("m-bar").style.background = v[1];
+  $("t-c").textContent = c("critical"); $("t-h").textContent = c("high"); $("t-m").textContent = c("medium");
+
+  // safe copy with chips
+  $("output").innerHTML = text ? esc(safe).replace(/\[([A-Z_]+_\d+)\]/g, '<span class="chip">[$1]</span>') : '<span style="color:var(--mute)">Your safe copy appears here.</span>';
+  const warns = [...new Set(result.findings.filter(f => !f.redactable).map(f => f.label))];
+  $("warn").textContent = warns.length ? "Not removed automatically: " + warns.join(", ") + ". Check whether you should send this material at all." : "";
+
+  // findings
+  $("flist").innerHTML = result.findings.length ? result.findings.map(f => `
+    <li class="frow">
+      <span class="sev"><b style="background:var(--${f.severity === "critical" ? "crit" : f.severity === "high" ? "high" : "med"})"></b>${f.severity}</span>
+      <span class="what"><button type="button" data-find="${f.id}">${esc(f.label)}</button><span class="val">${esc(f.masked)}${f.placeholder ? " → " + esc(f.placeholder) : ""}</span></span>
+      <span class="why">${esc(f.why)}</span>
+      ${f.redactable ? `<label class="tog"><input type="checkbox" id="hide-${f.id}" data-hide="${f.id}" ${keep.has(f.id) ? "" : "checked"}>Hide</label>` : `<span class="tog">Warning</span>`}
+    </li>`).join("") : `<li class="empty">Nothing private found. Still read it once before sending.</li>`;
+
+  // response plan
+  $("steps").innerHTML = steps.length ? steps.map(s => `<li><span>${s.type ? `<span class="k">${esc(s.type)}</span>` : ""}${esc(s.t)}</span></li>`).join("") : `<li><span>Nothing sensitive detected, so there's nothing to undo.</span></li>`;
+
+  if (!replyEdited) reply.value = sampleReply();
+  renderRestore();
+}
+
+function sampleReply() {
+  const p = t => Object.keys(mapping).find(k => k.startsWith("[" + t + "_"));
+  const name = p("NAME"), ic = p("IC"), card = p("CARD"), phone = p("PHONE"), email = p("EMAIL");
+  if (!name && !ic && !card) return "";
+  return `Dear Sir/Madam,\n\nI am ${name || "a customer"}${ic ? ` (IC: ${ic})` : ""}. I am writing about a duplicate charge on my card ${card || ""}.\n\nPlease contact me at ${phone || "my registered number"}${email ? ` or ${email}` : ""}.\n\nThank you.`;
+}
+
+function renderRestore() {
+  const t = reply.value;
+  $("restored").innerHTML = t ? esc(t).replace(/\[([A-Z_]+_\d+)\]/g, m => (m in mapping ? `<ins>${esc(mapping[m])}</ins>` : m)) : '<span style="color:var(--mute)">Your restored answer appears here.</span>';
+}
+
+async function copy(text, btn, done) {
+  try { await navigator.clipboard.writeText(text); done("Copied"); }
+  catch (e) { const r = document.createRange(); r.selectNodeContents(btn); const s = getSelection(); s.removeAllRanges(); s.addRange(r); done("Selected: press Ctrl+C"); }
+}
+
+input.addEventListener("input", () => { $("sample-note").hidden = true; render(); });
+input.addEventListener("scroll", () => { hl.scrollTop = input.scrollTop; });
+reply.addEventListener("input", () => { replyEdited = true; renderRestore(); });
+$("btn-example").addEventListener("click", () => { input.value = EXAMPLE; keep.clear(); replyEdited = false; $("sample-note").hidden = false; render(); });
+$("btn-clear").addEventListener("click", () => { input.value = ""; reply.value = ""; keep.clear(); replyEdited = false; $("sample-note").hidden = true; render(); input.focus(); });
+$("btn-copy").addEventListener("click", () => copy(safe, $("output"), m => { $("copied").textContent = m; setTimeout(() => $("copied").textContent = "", 2500); }));
+$("btn-code").addEventListener("click", e => copy($("code").textContent, $("code"), m => { e.target.textContent = m === "Copied" ? "Copied" : "Ctrl+C"; setTimeout(() => e.target.textContent = "Copy", 2000); }));
+$("flist").addEventListener("change", e => { const id = +e.target.dataset.hide; if (!id) return; e.target.checked ? keep.delete(id) : keep.add(id); render(); });
+$("flist").addEventListener("click", e => {
+  const id = +e.target.dataset.find; if (!id) return;
+  const f = result.findings.find(x => x.id === id); if (!f) return;
+  input.focus(); input.setSelectionRange(f.start, f.end);
+  const lineH = 25, before = input.value.slice(0, f.start).split("\n").length;
+  input.scrollTop = Math.max(0, (before - 3) * lineH);
+});
+
+input.value = EXAMPLE;
+render();
+if (location.protocol.startsWith("http")) {
+  fetch("/api/health").then(r => r.ok ? r.json() : null).then(j => { if (j && j.app === "Spot&Swap") { setMode(true); render(); } }).catch(() => {});
+}
+}
+</script>
+</body>
+</html>

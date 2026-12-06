@@ -1,0 +1,4 @@
+-r requirements.txt
+pytest>=8.0
+httpx>=0.27
+anthropic>=0.40   # optional: AI-written explanations on /api/explain
