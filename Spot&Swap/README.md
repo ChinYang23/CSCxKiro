@@ -3,6 +3,62 @@
 **Catch private data before you paste it into an AI chatbot.**
 Students and workers paste IC numbers, phone numbers, bank details, passwords, health info and company documents into AI tools without thinking. Spot&Swap spots it, explains the risk, swaps it for placeholders, and puts the real details back into the AI's answer, all on the user's device.
 
+## Getting started
+
+**1. Install the prerequisites**
+
+- **Python 3.9 or newer** from [python.org/downloads](https://www.python.org/downloads/). On Windows, tick *Add python.exe to PATH* in the installer.
+- **Git**, if you want to clone the repo (or just download the ZIP from GitHub and unzip it).
+- Internet for the first run only, to install 4 small packages. After that the app works offline.
+
+**2. Get the code**
+
+```bash
+git clone https://github.com/ChinYang23/CSCxKiro.git
+cd CSCxKiro/Spot\&Swap      # the folder name contains "&", so quote it: cd "CSCxKiro/Spot&Swap"
+```
+
+**3. Start the app**
+
+| Your computer | Command |
+|---|---|
+| **Windows** | Double-click `start.bat` (or run it from a terminal) |
+| **Mac / Linux** | `chmod +x start.sh` once, then `./start.sh` |
+| **Docker** | `docker build -t spot-and-swap .` then `docker run -p 8000:8000 spot-and-swap` |
+
+The first run creates a private `.venv` and installs the packages from `api/requirements.txt`, which takes about a minute. Your browser then opens the app.
+
+**4. Check that it works**
+
+1. Open **http://127.0.0.1:8000**. The header should show a green dot and *Connected to local server*.
+2. Click **Load example**. About 12 items should light up (IC, card, password, TAC, address, API key and more).
+3. Click **Copy safe text** to get the redacted version with placeholders like `[IC_1]`.
+4. Optional: open **http://127.0.0.1:8000/docs** to try the API in the browser.
+
+**5. Stop the app**
+
+Press **Ctrl+C** in the terminal, or close the window that `start.bat` opened.
+
+**6. Run the tests (optional)**
+
+```bash
+pip install -r api/requirements-dev.txt
+cd api
+pytest -q
+```
+
+### Troubleshooting
+
+| Problem | Fix |
+|---|---|
+| `start.bat` says *Python 3.9 or newer is needed* | Install Python and tick *Add python.exe to PATH*, then open a new terminal and run it again. |
+| *Setup failed. Check your internet connection* even though you are online | A `.venv` folder copied from another computer is broken. Delete the `.venv` folder and run `start.bat` again so it rebuilds. |
+| *Port 8000 is in use* | Mac/Linux: `PORT=8080 ./start.sh`. Windows: change `set "PORT=8000"` in `start.bat`. |
+| Header shows *In-browser engine* instead of *Connected to local server* | The Python server is not running. Start it with step 3, or keep using the built-in browser engine, which applies the same rules. |
+| No Python at all | Open `web/index.html` directly in a browser. It has the same rules, but Word and PDF files need the local server. |
+
+Never commit your `.venv` folder. It is specific to one computer and should stay out of git.
+
 ## The workflow
 
 ```
