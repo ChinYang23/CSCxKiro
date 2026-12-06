@@ -16,12 +16,16 @@ from __future__ import annotations
 import os
 from pathlib import Path
 
-from fastapi import APIRouter, FastAPI
+from typing import Annotated
+from urllib.parse import unquote
+
+from fastapi import APIRouter, FastAPI, Header, HTTPException, Request
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import FileResponse, HTMLResponse
 from pydantic import BaseModel, Field
 
 import detector
+import documents
 
 WEB_INDEX = Path(__file__).resolve().parent.parent / "web" / "index.html"
 
@@ -41,6 +45,9 @@ api = APIRouter(prefix="/api")
 # ---------- request models ----------
 class TextIn(BaseModel):
     text: str = Field(..., max_length=50_000, examples=["My IC is 030415-10-1234, call me at 012-345 6789"])
+    hide: list[Annotated[str, Field(max_length=detector.MAX_HIDE_TERM_CHARS)]] = Field(
+        default_factory=list, max_length=detector.MAX_HIDE_TERMS,
+        description="Extra text to hide that the rules missed, e.g. a nickname. Matched in any case.")
 
 
 class RedactIn(TextIn):
@@ -67,16 +74,35 @@ def health():
 def scan(body: TextIn):
     """SPOT + UNDERSTAND: find sensitive data, score the risk, explain each item.
     Values are masked in the response so logs and screens don't leak them."""
-    result = detector.scan(body.text)
+    result = detector.scan(body.text, body.hide)
     data = result.to_dict(include_values=False)
     data["if_already_pasted"] = detector.response_plan(result)
     return data
 
 
+@api.post("/extract")
+async def extract(
+    request: Request,
+    x_filename: str = Header(..., description="File name, URL-encoded (e.g. encodeURIComponent)"),
+):
+    """UPLOAD: turn a document into plain text for /scan and /redact.
+    Send the file's bytes as the request body. The name goes in a header, not the
+    URL, so it never appears in the server's access log. Nothing is saved."""
+    declared = request.headers.get("content-length")
+    if declared and declared.isdigit() and int(declared) > documents.MAX_UPLOAD_BYTES:
+        raise HTTPException(413, f"This file is larger than {documents.MAX_UPLOAD_BYTES // (1024 * 1024)} MB.")
+    data = await request.body()
+    try:
+        doc = documents.extract(unquote(x_filename), data)
+    except documents.DocumentError as exc:
+        raise HTTPException(exc.status, str(exc)) from None
+    return {"kind": doc.kind, "text": doc.text, "chars": len(doc.text), "notes": doc.notes}
+
+
 @api.post("/redact")
 def redact(body: RedactIn):
     """RESPOND (before sending): safe version with placeholders + the mapping the client keeps."""
-    result = detector.scan(body.text)
+    result = detector.scan(body.text, body.hide)
     safe_text, mapping = detector.redact(body.text, result, set(body.keep_ids))
     return {
         "safe_text": safe_text,

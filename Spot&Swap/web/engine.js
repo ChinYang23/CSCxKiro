@@ -7,23 +7,25 @@ const TD = (() => {
   const luhn = d => { let t = 0, alt = false; for (let i = d.length - 1; i >= 0; i--) { let n = +d[i]; if (alt) { n *= 2; if (n > 9) n -= 9; } t += n; alt = !alt; } return t % 10 === 0; };
   const digits = v => v.replace(/\D/g, "");
   const validCard = v => { const d = digits(v); return d.length >= 13 && d.length <= 19 && luhn(d); };
-  const validIC = v => { const d = digits(v); if (d.length !== 12) return false; const m = +d.slice(2, 4), day = +d.slice(4, 6); return m >= 1 && m <= 12 && day >= 1 && day <= 31; };
+  const validIC = v => { const d = digits(v); if (d.length !== 12) return false; const m = +d.slice(2, 4), day = +d.slice(4, 6); if (m < 1 || m > 12 || day < 1) return false; return day <= new Date(2000, m, 0).getDate(); }; // real calendar date; 2000 is a leap year so 29 Feb is allowed
   const validBank = v => { const n = digits(v).length; return n >= 8 && n <= 17; };
 
   const RULES = [
     { type: "API_KEY", label: "API key or secret token", sev: "critical", re: /\b(?:sk-(?:proj-|ant-)?[A-Za-z0-9_-]{16,}|AKIA[0-9A-Z]{16}|ghp_[A-Za-z0-9]{30,}|AIza[0-9A-Za-z_-]{30,}|xox[bap]-[A-Za-z0-9-]{10,})/g },
-    { type: "PASSWORD", label: "Password or PIN", sev: "critical", g: 1, re: /\b(?:password|passwd|pwd|kata ?laluan|passcode|PIN)\b\s*(?::|=|\bis\b|\bialah\b|\badalah\b)\s*([^\s,;]{3,})/gi },
+    { type: "PASSWORD", label: "Password or PIN", sev: "critical", g: 1, re: /\b(?:password|passwd|pwd|kata ?laluan|passcode)\b(?:\s+(?:saya|anda|aku))?\s*(?::|=|\bis\b|\bialah\b|\badalah\b)\s*([^\s,;]{3,})/gi },
+    // PIN values are digits only, so "my pin is broken" is not flagged.
+    { type: "PASSWORD", label: "Password or PIN", sev: "critical", g: 1, re: /\bPIN\b(?:\s+(?:saya|anda|aku|number|no\.?|code))?\s*(?::|=|\bis\b|\bialah\b|\badalah\b)?\s*(\d{4,8})\b/gi },
     { type: "OTP", label: "OTP / TAC code", sev: "critical", g: 1, re: /\b(?:OTP|TAC|verification code|kod pengesahan|security code)\b\D{0,20}?(\d{4,8})\b/gi },
     { type: "CARD", label: "Bank card number", sev: "critical", re: /\b(?:\d[ -]?){12,18}\d\b/g, ok: validCard },
     { type: "IC", label: "MyKad (IC) number", sev: "critical", re: /\b\d{6}-?\d{2}-?\d{4}\b/g, ok: validIC },
     { type: "PASSPORT", label: "Passport number", sev: "critical", re: /\b[AHK]\d{8}\b/g },
     { type: "BANK_ACC", label: "Bank account number", sev: "critical", g: 1, re: /\b(?:account|acc|a\/c|akaun)\b(?:\s*(?:no\.?|number|num|#))?\s*(?:is|:|=|ialah)?\s*(\d[\d -]{6,20}\d)/gi, ok: validBank },
-    { type: "PHONE", label: "Phone number", sev: "high", re: /(?<![\d+])(?:\+?6?01\d[- ]?\d{3,4}[- ]?\d{4}|0[3-9][- ]?\d{3,4}[- ]?\d{4})(?!\d)/g },
-    { type: "EMAIL", label: "Email address", sev: "high", re: /\b[A-Za-z0-9._%+-]+@[A-Za-z0-9.-]+\.[A-Za-z]{2,}\b/g },
-    { type: "ADDRESS", label: "Home address", sev: "high", re: new RegExp("\\b(?:No\\.?\\s*\\d+[A-Za-z]?\\s*,\\s*)?(?:Jalan|Jln|Lorong|Lrg|Taman|Tmn|Persiaran|Lebuh|Kampung|Kg)\\b[^\\n]{0,90}?\\b\\d{5}\\b[ ,]*[A-Za-z]+(?: [A-Za-z]+)?(?:,\\s*(?:" + STATES + "))?", "gi") },
+    { type: "PHONE", label: "Phone number", sev: "high", re: /(?<![\d+])(?:(?:\+?60[ -]?|0)(?:1\d|[3-9])[- ]?\d{3,4}[- ]?\d{4}|\(0[3-9]\) ?\d{3,4}[- ]?\d{4})(?!\d)/g }, // 012-345 6789, +6012..., +60 12..., 03-..., +60 3-..., (03) 2345 6789
+    { type: "EMAIL", label: "Email address", sev: "high", re: /\b[A-Za-z0-9._%+-]{1,64}@[A-Za-z0-9.-]{1,253}\.[A-Za-z]{2,63}\b/g }, // length limits keep long documents fast
+    { type: "ADDRESS", label: "Home address", sev: "high", re: new RegExp("\\b(?:No\\.?\\s*\\d+[A-Za-z]?\\s*,\\s*)?(?:Jalan|Jln|Lorong|Lrg|Taman|Tmn|Persiaran|Lebuh|Kampung|Kg)\\b(?:[^\\n]|\\n(?![ \\t]*\\r?\\n)){0,90}?\\b\\d{5}\\b[ ,]*[A-Za-z]+(?: [A-Za-z]+)?(?:,\\s*(?:" + STATES + "))?", "gi") },
     { type: "HEALTH", label: "Health information", sev: "high", re: new RegExp("\\b(?:" + HEALTH + ")\\b", "gi") },
-    { type: "NAME", label: "Full name", sev: "medium", g: 1, re: /(?:[Mm]y name is|I am|I'm|[Nn]ama saya|[Ss]aya ialah|[Nn]ame\s*:|[Nn]ama\s*:)\s+([A-Z][a-zA-Z'@.-]+(?:\s+(?:(?:binti|bin|bte|bt|a\/l|a\/p)\b|[A-Z][a-zA-Z'@.-]+)){1,5})/g },
-    { type: "STUDENT_ID", label: "Student / matric number", sev: "medium", g: 1, re: /\b(?:matric(?:\s*no)?|no\.?\s*matrik|student\s*(?:id|no))\b\.?\s*(?:is|:|=)?\s*([A-Z0-9]{5,12})/gi },
+    { type: "NAME", label: "Full name", sev: "medium", g: 1, re: /\b(?:[Mm]y name is|I am|I'm|[Nn]ama saya|[Ss]aya ialah|(?:[Nn]ame|NAME|(?:[Nn]ama|NAMA)(?:[ \t]+(?:[Pp]enuh|PENUH))?)[ \t]*:)\s+((?:(?:[A-Z]|Mohd|Muhd|Md|Abd|Hj|Hjh|Dr)\.|[A-Z][a-zA-Z'@-]+)(?:[ \t]+(?:(?:binti|bin|bte|bt|a\/l|a\/p|A\/L|A\/P)\b|(?:(?:[A-Z]|Mohd|Muhd|Md|Abd|Hj|Hjh|Dr)\.|[A-Z][a-zA-Z'@-]+))){1,5})/g }, // name parts joined by spaces/tabs only, so a form's next line is never swallowed; "." only after an initial or abbreviation
+    { type: "STUDENT_ID", label: "Student / matric number", sev: "medium", g: 1, re: /\b(?:matric(?:\s*(?:no|number|num))?|no\.?\s*matrik|student\s*(?:id|no|number))\b\.?\s*(?:is|:|=)?\s*((?=[A-Z]*\d)[A-Z0-9]{5,12})\b/gi }, // must contain a digit
     { type: "CONFIDENTIAL", label: "Confidential work material", sev: "medium", redactable: false, re: /\b(?:confidential|strictly private|internal only|internal use only|do not distribute|sulit|rahsia|under NDA)\b/gi },
   ];
 
@@ -42,7 +44,46 @@ const TD = (() => {
     NAME: ["Your full name links everything else in the chat back to you.", "Combined with other details, expect more convincing scam messages."],
     STUDENT_ID: ["Your matric number can be used to get into student portals or impersonate you to the university.", "Change your student portal password and watch for odd emails from 'the university'."],
     CONFIDENTIAL: ["Pasting confidential work material into a public AI tool can break company rules or an NDA.", "Tell your supervisor or IT team so they can assess the leak."],
+    HIDDEN: ["You marked this as private, so it is swapped for a placeholder like the rest.", "Delete that chat, and think about who could misuse what you marked."],
   };
+  // Text the user selected and asked to hide. Not a pattern rule: it is matched
+  // literally (any case) after the rules run, and only fills gaps between their findings.
+  const HIDDEN_RULE = { type: "HIDDEN", label: "Hidden by you", sev: "medium" }, MAX_HIDE_TERMS = 50, MAX_HIDE_TERM_CHARS = 200;
+  const ALNUM = /[\p{L}\p{N}]/u, isSpace = ch => /\s/.test(ch);
+  // The parts of span not covered by any blocked span.
+  function subtract([s0, e0], blocked) {
+    let parts = [[s0, e0]];
+    for (const [bs, be] of blocked) {
+      const nxt = [];
+      for (const [s, e] of parts) {
+        if (be <= s || bs >= e) { nxt.push([s, e]); continue; }
+        if (s < bs) nxt.push([s, bs]);
+        if (be < e) nxt.push([be, e]);
+      }
+      parts = nxt;
+    }
+    return parts;
+  }
+  // Every occurrence (any case) of each term, minus what is already covered. Where a term
+  // overlaps a finding, only the uncovered parts are added, so nothing of the selection leaks.
+  function hiddenSpans(text, norm, pos, terms, blocked) {
+    blocked = [...blocked]; const spans = [];
+    const unique = [...new Set(terms)].slice(0, MAX_HIDE_TERMS).sort((a, b) => b.length - a.length); // longer phrases first
+    for (const term of unique) {
+      const needle = normalise(term.slice(0, MAX_HIDE_TERM_CHARS)).norm.trim();
+      if (!ALNUM.test(needle)) continue;
+      const re = new RegExp(needle.replace(/[\\^$.*+?()[\]{}|\/]/g, "\\$&"), "giu");
+      for (const m of norm.matchAll(re)) {
+        const s = pos[m.index], e = pos[m.index + m[0].length - 1] + 1;
+        for (let [fs, fe] of subtract([s, e], blocked)) {
+          while (fs < fe && isSpace(text[fs])) fs++;
+          while (fe > fs && isSpace(text[fe - 1])) fe--;
+          if (ALNUM.test(text.slice(fs, fe))) { spans.push([fs, fe]); blocked.push([fs, fe]); }
+        }
+      }
+    }
+    return spans;
+  }
   const GENERAL = [
     "Delete that conversation in the AI app.",
     "Turn off chat history or 'use my data to improve the model' in the AI app's settings.",
@@ -52,18 +93,47 @@ const TD = (() => {
 
   const mask = v => v.length <= 4 ? "*".repeat(v.length) : v.slice(0, 2) + v.slice(2, -2).replace(/[^\s\-@.]/g, "*") + v.slice(-2);
 
-  function scan(text) {
+  // Text copied from Word, PDFs and web pages often uses look-alike characters
+  // that would hide a value from the rules, e.g. "012\u00a0345\u20116789".
+  // Rules run on a normalised copy; findings are mapped back to the original text.
+  const SPACE_LIKE = /[\u00a0\u1680\u2000-\u200a\u202f\u205f\u3000]/, LINE_LIKE = /[\u2028\u2029]/;
+  const DASH_LIKE = /[\u2010-\u2015\u2212\ufe63\uff0d]/, INVISIBLE = /[\u00ad\u200b-\u200d\u2060\ufeff]/;
+  function normalise(text) {
+    let out = ""; const pos = [];
+    for (let i = 0; i < text.length; i++) {
+      let ch = text[i];
+      if (INVISIBLE.test(ch)) continue;
+      if (SPACE_LIKE.test(ch)) ch = " ";
+      else if (LINE_LIKE.test(ch)) ch = "\n";
+      else if (DASH_LIKE.test(ch)) ch = "-";
+      else if (ch >= "\uff10" && ch <= "\uff19") ch = String.fromCharCode(ch.charCodeAt(0) - 0xff10 + 48); // full-width digits
+      out += ch; pos.push(i);
+    }
+    pos.push(text.length);
+    return { norm: out, pos };
+  }
+
+  // hide: extra text the user wants hidden.
+  function scan(text, hide = []) {
+    const { norm, pos } = normalise(text);
+    // Placeholders from an earlier redact() are not sensitive. Without this,
+    // "password: [PASSWORD_1]" would be flagged again when safe text is re-scanned.
+    const placeholders = [...norm.matchAll(/\[([A-Z_]+_\d+)\]/g)].map(m => [m.index, m.index + m[0].length]);
     const raw = [];
     RULES.forEach((r, pri) => {
       const re = new RegExp(r.re.source, r.re.flags.includes("d") ? r.re.flags : r.re.flags + "d");
       let m;
-      while ((m = re.exec(text))) {
+      while ((m = re.exec(norm))) {
         if (m[0] === "") { re.lastIndex++; continue; }
-        const g = r.g || 0, val = m[g];
-        if (!val) continue;
-        const [s, e] = m.indices[g];
-        if (r.ok && !r.ok(val)) continue;
-        raw.push({ s, e, pri, r, val });
+        const g = r.g || 0;
+        if (!m[g]) continue;
+        const [ns, ne] = m.indices[g];
+        if (r.ok && !r.ok(m[g])) continue;
+        if (placeholders.some(([ps, pe]) => ns < pe && ne > ps)) continue;
+        // Back to positions in the original text; the value is the original
+        // characters, so redaction also removes any invisible ones inside it.
+        const s = pos[ns], e = pos[ne - 1] + 1;
+        raw.push({ s, e, pri, r, val: text.slice(s, e) });
       }
     });
     raw.sort((a, b) => a.pri - b.pri || (b.e - b.s) - (a.e - a.s));
@@ -71,6 +141,17 @@ const TD = (() => {
     for (const x of raw) {
       if (taken.some(([s, e]) => x.s < e && x.e > s)) continue;
       taken.push([x.s, x.e]); kept.push(x);
+    }
+    if (hide.length) {
+      // Only findings that get a placeholder block hidden text. A warning-only item
+      // (e.g. "CONFIDENTIAL") inside the selection is hidden too, and its warning dropped.
+      const held = [...kept.filter(x => x.r.redactable !== false).map(x => [x.s, x.e]), ...placeholders.map(([s, e]) => [pos[s], pos[e - 1] + 1])];
+      const spans = hiddenSpans(text, norm, pos, hide, held);
+      for (let i = kept.length - 1; i >= 0; i--) {
+        const x = kept[i];
+        if (x.r.redactable === false && spans.some(([s, e]) => x.s < e && x.e > s)) kept.splice(i, 1);
+      }
+      for (const [s, e] of spans) kept.push({ s, e, r: HIDDEN_RULE, val: text.slice(s, e) });
     }
     kept.sort((a, b) => a.s - b.s);
     const count = {}, seen = new Map();

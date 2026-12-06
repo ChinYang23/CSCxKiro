@@ -60,15 +60,17 @@ spot-and-swap/
 │   └── build.py        ← inlines engine.js into index.html
 └── api/
     ├── detector.py     ← detection engine (pure Python, no dependencies)
+    ├── documents.py    ← turns uploaded .docx / .pdf / text files into text
     ├── main.py         ← FastAPI server: the app at / and the API at /api/*
     ├── test_detector.py
-    ├── requirements.txt      ← fastapi, uvicorn, pydantic
+    ├── test_documents.py
+    ├── requirements.txt      ← fastapi, uvicorn, pydantic, pypdf
     └── requirements-dev.txt  ← + pytest, httpx, anthropic (optional)
 ```
 
 ## Run it on localhost
 
-You need **Python 3.9 or newer** ([python.org/downloads](https://www.python.org/downloads/); on Windows tick *Add python.exe to PATH*). The first run needs internet once to install 3 small packages; after that it works offline.
+You need **Python 3.9 or newer** ([python.org/downloads](https://www.python.org/downloads/); on Windows tick *Add python.exe to PATH*). The first run needs internet once to install 4 small packages; after that it works offline.
 
 | Your computer | Do this |
 |---|---|
@@ -89,9 +91,13 @@ cd api
 python -m uvicorn main:app --port 8000
 ```
 
-**Without Python:** open `web/index.html` directly. It uses the built-in browser engine (same rules), so the demo still works if the laptop has no Python.
+**Without Python:** open `web/index.html` directly. It uses the built-in browser engine (same rules), so the demo still works if the laptop has no Python. Plain text files open there too; Word and PDF files need the local server.
 
-**Tests:** `pip install -r api/requirements-dev.txt` then `cd api && pytest -q` (10 tests).
+**Hiding what the rules missed:** select text in your prompt and click *Hide selected text*. It becomes `[HIDDEN_1]` everywhere it appears (any case), shows up in the checklist as *Hidden by you*, and can be unticked like any other item. *Hide all* / *Show all* above the checklist tick or untick everything at once. The API takes the same list as `hide` (up to 50 pieces of text, 200 characters each).
+
+**Opening documents:** click *Open file* or drop a file on the editor. Supported: .txt, .md, .csv, .tsv, .json, .log, .docx and .pdf, up to 10 MB and 50,000 characters of text. Word headers, footers, footnotes, comments, text boxes and form fields are checked too. Tracked deletions and the author name are reported, since they stay inside the original file. Scanned PDFs (images only) can't be read. The file is processed in memory and never saved.
+
+**Tests:** `pip install -r api/requirements-dev.txt` then `cd api && pytest -q`. `test_browser_engine_matches_python` also needs Node.js and is skipped without it.
 
 **AI explanations (optional):** set `ANTHROPIC_API_KEY` before starting, and `/api/explain` writes friendly explanations with Claude. Only data types are sent, never values.
 
@@ -102,8 +108,9 @@ python -m uvicorn main:app --port 8000
 | Endpoint | Body | Returns |
 |---|---|---|
 | `GET /api/health` | | `{"ok": true}` |
-| `POST /api/scan` | `{"text": "..."}` | findings (values masked), score, verdict, `if_already_pasted` steps |
-| `POST /api/redact` | `{"text": "...", "keep_ids": [1]}` | `safe_text`, `mapping`, warnings |
+| `POST /api/scan` | `{"text": "...", "hide": ["Pak Mat"]}` | findings (values masked), score, verdict, `if_already_pasted` steps |
+| `POST /api/extract` | the file's bytes; header `X-Filename` (URL-encoded) | `text`, `kind`, `chars`, `notes` about hidden parts of the file |
+| `POST /api/redact` | `{"text": "...", "hide": ["Pak Mat"], "keep_ids": [1]}` | `safe_text`, `mapping`, warnings |
 | `POST /api/restore` | `{"text": "AI reply", "mapping": {...}}` | restored text |
 | `POST /api/explain` | `{"types": ["IC","PHONE"], "language": "en"\|"bm"}` | explanations (Claude if key set) |
 
@@ -134,6 +141,5 @@ curl -X POST http://127.0.0.1:8000/api/redact -H "Content-Type: application/json
 - **Browser extension** that runs `engine.js` on ChatGPT / Claude / Gemini text boxes and warns before *Send*.
 - **Telegram bot** that redacts text for you.
 - **BM interface** toggle (the rules already understand BM keywords).
-- **File support:** scan PDFs / Word docs before uploading them to an AI tool.
 
 Limitations: pattern rules catch common formats, not everything (e.g. names without "my name is"). A next step could add a small on-device NER model.

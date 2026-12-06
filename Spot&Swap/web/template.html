@@ -47,7 +47,7 @@ button:hover{filter:brightness(.94)}button:focus-visible,textarea:focus-visible,
   <div class="wrap">
     <div>
       <h1>Spot&amp;Swap <span>AI privacy guard</span></h1>
-      <p>Paste what you're about to send to an AI chatbot. Spot&amp;Swap marks the private details, explains the risk and gives you a safe copy with placeholders. When the AI replies, it puts your real details back.</p>
+      <p>Paste what you're about to send to an AI chatbot, or open a document. Spot&amp;Swap marks the private details, explains the risk and gives you a safe copy with placeholders. When the AI replies, it puts your real details back.</p>
     </div>
     <div class="lock"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="4" y="10" width="16" height="11" rx="2"/><path d="M8 10V7a4 4 0 0 1 8 0v3"/></svg><span><span class="mode" id="mode"><b></b><span id="mode-t">In-browser engine</span></span> <span id="mode-s">Nothing is saved or sent.</span></span></div>
   </div>
@@ -80,16 +80,29 @@ mark.critical{background:var(--crit)}mark.high{background:var(--high)}mark.mediu
 .warnline{margin-top:10px;font-size:14px;padding:10px 12px;border-left:4px solid var(--high);background:var(--panel)}
 .warnline:empty{display:none}
 .copied{color:var(--ok);font-weight:600;font-size:14px}
+mark.mine{outline:1.5px dashed var(--ink);outline-offset:0}
+.hiderow{display:flex;flex-wrap:wrap;align-items:center;gap:6px 12px;margin-top:10px}
+.hiderow .note{margin:0}
+.ed.drop{outline:3px dashed var(--ink);outline-offset:3px}
+.ed .dropmsg{position:absolute;inset:0;display:none;place-items:center;background:var(--panel);font-weight:600;pointer-events:none}
+.ed.drop .dropmsg{display:grid}
+.filenote{margin-top:10px;font-size:14px;padding:10px 12px;border-left:4px solid var(--ok);background:var(--panel)}
+.filenote.err{border-left-color:var(--crit)}
+.filenote ul{margin:6px 0 0;padding-left:18px}
+.filenote b{overflow-wrap:anywhere}
+.vh{position:absolute;width:1px;height:1px;overflow:hidden;clip:rect(0 0 0 0);white-space:nowrap}
 </style>
 <main class="band" style="padding-top:24px">
   <div class="wrap work">
     <section class="pane" aria-labelledby="in-h">
       <div class="phead">
         <h2 id="in-h">Your prompt</h2>
-        <div class="acts"><button id="btn-example" type="button">Load example</button><button id="btn-clear" type="button">Clear</button></div>
+        <div class="acts"><button id="btn-file" type="button">Open file</button><input type="file" id="file" class="vh" tabindex="-1" aria-hidden="true" accept=".txt,.md,.csv,.tsv,.json,.log,.docx,.pdf"><button id="btn-example" type="button">Load example</button><button id="btn-clear" type="button">Clear</button></div>
       </div>
-      <div class="ed"><div class="hl" id="hl" aria-hidden="true"></div><textarea id="input" spellcheck="false" aria-label="Text you plan to send to an AI chatbot"></textarea></div>
+      <div class="ed" id="ed"><div class="hl" id="hl" aria-hidden="true"></div><textarea id="input" spellcheck="false" aria-label="Text you plan to send to an AI chatbot"></textarea><div class="dropmsg" aria-hidden="true">Drop the file to check it</div></div>
+      <div class="hiderow"><button id="btn-hide" type="button">Hide selected text</button><span class="note">Missed something? Select it above, then hide it.</span><span class="copied" id="hide-msg" aria-live="polite"></span></div>
       <p class="note" id="sample-note">Example text with made-up details.</p>
+      <div class="filenote" id="file-note" role="status" hidden></div>
       <div class="meter" aria-live="polite">
         <div class="big" id="m-big">0</div>
         <div class="lbl" id="m-lbl">Safe to send</div>
@@ -124,12 +137,19 @@ mark.critical{background:var(--crit)}mark.high{background:var(--high)}mark.mediu
 .tog{display:flex;align-items:center;gap:8px;font-size:14px;white-space:nowrap;min-height:44px}
 .tog input{width:20px;height:20px;accent-color:var(--bar)}
 .empty{padding:22px 0;color:var(--mute)}
+.fbar{display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:8px 16px;margin:6px 0 14px}
+.fbar .sub{margin:0}
+.frow.flash{animation:flash 2s ease-out}
+@keyframes flash{from{background:var(--med)}to{background:transparent}}
 @media(max-width:700px){.frow{grid-template-columns:minmax(0,1fr) auto}.frow .why{grid-column:1/-1}.frow .what{grid-column:1/-1;grid-row:2}}
 </style>
 <section class="band finds" aria-labelledby="f-h" style="padding-top:8px">
   <div class="wrap">
     <h2 id="f-h">What we found and why it matters</h2>
-    <p class="sub" id="f-sub">Tick off anything you're happy to share. Click an item to find it in your text.</p>
+    <div class="fbar">
+      <p class="sub" id="f-sub">Untick anything you're happy to share. Click an item to find it in your text.</p>
+      <div class="acts"><button id="btn-hide-all" type="button">Hide all</button><button id="btn-show-all" type="button">Show all</button></div>
+    </div>
     <ul class="flist" id="flist"></ul>
   </div>
 </section>
@@ -212,7 +232,13 @@ const esc = s => s.replace(/[&<>"']/g, c => ({"&":"&amp;","<":"&lt;",">":"&gt;",
 const EXAMPLE = "Hi, can you help me write an email to my bank? My name is Nur Aisyah binti Ahmad, IC 030415-10-1234, phone 012-345 6789, email aisyah.ahmad@gmail.com. My account no is 1642 3398 7710 and my card 4111 1111 1111 1111 was charged twice.\n\nI live at No. 12, Jalan Mawar 3, Taman Sri Mawar, 43000 Kajang, Selangor. My online banking password: Aisyah@2003 and the TAC I got was 482913.\n\nAlso mention I was diagnosed with asthma so I couldn't go to the branch. This is from our CONFIDENTIAL internal report. API key sk-proj-a8F3kL29xQ7mN4pR6tV1wY5z just in case.";
 const VERDICT = { safe: ["Safe to send", "var(--ok)"], low: ["Low risk", "var(--med)"], medium: ["Medium risk", "var(--high)"], high: ["High risk: don't send as is", "var(--crit)"] };
 const input = $("input"), hl = $("hl"), reply = $("reply");
-const keep = new Set();          // finding ids the user chose to keep visible
+// Checklist state. Kept by type + value, not by finding id: ids are positions in the
+// list and shift when an item is added earlier in the text.
+const keep = new Set();          // items the user unticked (keep visible)
+let hidden = [];                 // text the user selected and asked to hide
+let flash = new Set();           // checklist rows to highlight briefly
+const keyOf = f => f.type + "\u0000" + f.value;
+const keepIds = findings => new Set(findings.filter(f => keep.has(keyOf(f))).map(f => f.id));
 let result = { findings: [] }, safe = "", mapping = {}, steps = [], replyEdited = false;
 let apiMode = false, seq = 0, timer = 0;
 
@@ -227,18 +253,16 @@ function toU16(text) {
   if (!/[\uD800-\uDFFF]/.test(text)) return i => i;
   const map = [0]; let u = 0; for (const ch of text) { u += ch.length; map.push(u); } return i => map[i];
 }
-const prune = ids => { for (const id of [...keep]) if (!ids.has(id)) keep.delete(id); };
 function analyzeLocal(text) {
-  const res = TD.scan(text); prune(new Set(res.findings.map(f => f.id)));
-  const red = TD.redact(text, res, keep);
+  const res = TD.scan(text, hidden);
+  const red = TD.redact(text, res, keepIds(res.findings));
   return { result: res, safe: red.safe, mapping: red.mapping, steps: res.findings.length ? TD.plan(res) : [] };
 }
 async function analyzeApi(text) {
-  const s = await post("/api/scan", { text });
-  prune(new Set(s.findings.map(f => f.id)));
-  const r = await post("/api/redact", { text, keep_ids: [...keep] });
+  const s = await post("/api/scan", { text, hide: hidden });
   const cv = toU16(text);
   const findings = s.findings.map(f => { const st = cv(f.start), en = cv(f.end); return { ...f, start: st, end: en, value: text.slice(st, en), ifPasted: f.if_pasted }; });
+  const r = await post("/api/redact", { text, hide: hidden, keep_ids: [...keepIds(findings)] });
   return { result: { findings, score: s.score, verdict: s.verdict }, safe: r.safe_text, mapping: r.mapping, steps: s.if_already_pasted.map(p => ({ t: p.step, type: p.about })) };
 }
 function setMode(on) {
@@ -266,7 +290,7 @@ function paint() {
 
   // highlights behind the editor
   let h = "", last = 0;
-  for (const f of result.findings) { h += esc(text.slice(last, f.start)) + `<mark class="${f.severity}">${esc(text.slice(f.start, f.end))}</mark>`; last = f.end; }
+  for (const f of result.findings) { h += esc(text.slice(last, f.start)) + `<mark class="${f.severity}${f.type === "HIDDEN" ? " mine" : ""}">${esc(text.slice(f.start, f.end))}</mark>`; last = f.end; }
   hl.innerHTML = h + esc(text.slice(last)) + "\n ";
   hl.scrollTop = input.scrollTop;
 
@@ -285,11 +309,11 @@ function paint() {
 
   // findings
   $("flist").innerHTML = result.findings.length ? result.findings.map(f => `
-    <li class="frow">
+    <li class="frow${flash.has(keyOf(f)) ? " flash" : ""}">
       <span class="sev"><b style="background:var(--${f.severity === "critical" ? "crit" : f.severity === "high" ? "high" : "med"})"></b>${f.severity}</span>
       <span class="what"><button type="button" data-find="${f.id}">${esc(f.label)}</button><span class="val">${esc(f.masked)}${f.placeholder ? " → " + esc(f.placeholder) : ""}</span></span>
       <span class="why">${esc(f.why)}</span>
-      ${f.redactable ? `<label class="tog"><input type="checkbox" id="hide-${f.id}" data-hide="${f.id}" ${keep.has(f.id) ? "" : "checked"}>Hide</label>` : `<span class="tog">Warning</span>`}
+      ${f.redactable ? `<label class="tog"><input type="checkbox" id="hide-${f.id}" data-hide="${f.id}" ${keep.has(keyOf(f)) ? "" : "checked"}>Hide</label>` : `<span class="tog">Warning</span>`}
     </li>`).join("") : `<li class="empty">Nothing private found. Still read it once before sending.</li>`;
 
   // response plan
@@ -316,14 +340,98 @@ async function copy(text, btn, done) {
   catch (e) { const r = document.createRange(); r.selectNodeContents(btn); const s = getSelection(); s.removeAllRanges(); s.addRange(r); done("Selected: press Ctrl+C"); }
 }
 
+// ---- open a document: Word/PDF through the local server, plain text also without it ----
+const TEXT_EXT = [".txt", ".md", ".csv", ".tsv", ".json", ".log"], MAX_CHARS = 50000, MAX_BYTES = 10 * 1024 * 1024;
+const extOf = name => ((name.match(/\.[^.\\/]+$/) || [""])[0]).toLowerCase();
+function decodeText(buf) {
+  const b = new Uint8Array(buf);
+  if (b[0] === 0xEF && b[1] === 0xBB && b[2] === 0xBF) return new TextDecoder("utf-8").decode(b.subarray(3));
+  if (b[0] === 0xFF && b[1] === 0xFE) return new TextDecoder("utf-16le").decode(b.subarray(2));
+  if (b[0] === 0xFE && b[1] === 0xFF) return new TextDecoder("utf-16be").decode(b.subarray(2));
+  if (b.includes(0)) throw new Error("This doesn't look like a text file.");
+  try { return new TextDecoder("utf-8", { fatal: true }).decode(b); }
+  catch (e) { return new TextDecoder("windows-1252").decode(b); }   // older Windows files
+}
+function fileNote(html, isError) {
+  const n = $("file-note"); n.hidden = !html; n.classList.toggle("err", !!isError); n.innerHTML = html || "";
+}
+async function readFile(file) {
+  if (file.size > MAX_BYTES) throw new Error("This file is larger than 10 MB.");
+  const ext = extOf(file.name);
+  if (apiMode) {
+    let r;
+    try {
+      // The name goes in a header, not the URL, so it stays out of the server log.
+      r = await fetch("/api/extract", { method: "POST", body: file,
+        headers: { "Content-Type": "application/octet-stream", "X-Filename": encodeURIComponent(file.name) } });
+    } catch (e) { setMode(false); throw new Error("Lost the connection to the local server. Start it again and retry."); }
+    const j = await r.json().catch(() => ({}));
+    if (!r.ok) throw new Error(typeof j.detail === "string" ? j.detail : "Couldn't read this file.");
+    return { text: j.text, notes: j.notes || [] };
+  }
+  if (TEXT_EXT.includes(ext)) {
+    const text = decodeText(await file.arrayBuffer());
+    if (!text.trim()) throw new Error("This file has no text to check.");
+    if (text.length > MAX_CHARS) throw new Error(`This document has ${text.length.toLocaleString()} characters of text. Spot&Swap checks up to ${MAX_CHARS.toLocaleString()} at a time: split it into parts.`);
+    return { text, notes: [] };
+  }
+  if (ext === ".docx" || ext === ".pdf") throw new Error("Word and PDF files need the local server. Start Spot&Swap with start.bat (Windows) or start.sh (Mac/Linux), then open the file again.");
+  throw new Error("This file type isn't supported. Use .txt, .md, .csv, .tsv, .json, .log, .docx or .pdf.");
+}
+async function openFile(file) {
+  if (!file) return;
+  const name = `<b>${esc(file.name)}</b>`;
+  fileNote(`Reading ${name}…`);
+  try {
+    const { text, notes } = await readFile(file);
+    input.value = text; keep.clear(); hidden = []; reply.value = ""; replyEdited = false; $("sample-note").hidden = true;
+    input.scrollTop = 0; render();
+    fileNote(`Opened ${name} (${text.length.toLocaleString()} characters). Check the highlights, then paste the safe copy into the AI instead of uploading the original file.`
+      + (notes.length ? "<ul>" + notes.map(n => `<li>${esc(n)}</li>`).join("") + "</ul>" : ""));
+  } catch (e) { fileNote(`Couldn't open ${name}: ${esc(e.message)}`, true); }
+}
+$("btn-file").addEventListener("click", () => $("file").click());
+$("file").addEventListener("change", e => { openFile(e.target.files[0]); e.target.value = ""; });
+const ed = $("ed"), hasFiles = e => e.dataTransfer && [...e.dataTransfer.types].includes("Files");
+ed.addEventListener("dragover", e => { if (hasFiles(e)) { e.preventDefault(); ed.classList.add("drop"); } });
+ed.addEventListener("dragleave", e => { if (!ed.contains(e.relatedTarget)) ed.classList.remove("drop"); });
+ed.addEventListener("drop", e => { if (!hasFiles(e)) return; e.preventDefault(); ed.classList.remove("drop"); openFile(e.dataTransfer.files[0]); });
+// A file dropped anywhere else would make the browser open it and leave the page.
+addEventListener("dragover", e => { if (hasFiles(e)) e.preventDefault(); });
+addEventListener("drop", e => { if (hasFiles(e)) e.preventDefault(); });
+
 input.addEventListener("input", () => { $("sample-note").hidden = true; render(); });
 input.addEventListener("scroll", () => { hl.scrollTop = input.scrollTop; });
 reply.addEventListener("input", () => { replyEdited = true; renderRestore(); });
-$("btn-example").addEventListener("click", () => { input.value = EXAMPLE; keep.clear(); replyEdited = false; $("sample-note").hidden = false; render(); });
-$("btn-clear").addEventListener("click", () => { input.value = ""; reply.value = ""; keep.clear(); replyEdited = false; $("sample-note").hidden = true; render(); input.focus(); });
+$("btn-example").addEventListener("click", () => { input.value = EXAMPLE; keep.clear(); hidden = []; replyEdited = false; $("sample-note").hidden = false; fileNote(""); render(); });
+$("btn-clear").addEventListener("click", () => { input.value = ""; reply.value = ""; keep.clear(); hidden = []; replyEdited = false; $("sample-note").hidden = true; fileNote(""); render(); input.focus(); });
 $("btn-copy").addEventListener("click", () => copy(safe, $("output"), m => { $("copied").textContent = m; setTimeout(() => $("copied").textContent = "", 2500); }));
 $("btn-code").addEventListener("click", e => copy($("code").textContent, $("code"), m => { e.target.textContent = m === "Copied" ? "Copied" : "Ctrl+C"; setTimeout(() => e.target.textContent = "Copy", 2000); }));
-$("flist").addEventListener("change", e => { const id = +e.target.dataset.hide; if (!id) return; e.target.checked ? keep.delete(id) : keep.add(id); render(); });
+$("flist").addEventListener("change", e => {
+  const id = +e.target.dataset.hide; if (!id) return;
+  const f = result.findings.find(x => x.id === id); if (!f) return;
+  e.target.checked ? keep.delete(keyOf(f)) : keep.add(keyOf(f)); render();
+});
+
+// ---- checklist buttons ----
+// Hide selected text: anything the rules missed goes into the checklist and the safe copy.
+function say(msg) { const m = $("hide-msg"); m.textContent = msg; clearTimeout(say.t); say.t = setTimeout(() => m.textContent = "", 4000); }
+$("btn-hide").addEventListener("click", () => {
+  const a = input.selectionStart, b = input.selectionEnd, term = input.value.slice(a, b).trim();
+  if (!/[\p{L}\p{N}]/u.test(term)) { say("Select the text you want to hide first."); input.focus(); return; }
+  if (term.length > 200) { say("Select up to 200 characters at a time."); return; }
+  if (hidden.length >= 50 && !hidden.includes(term)) { say("You can hide up to 50 pieces of text."); return; }
+  if (!hidden.includes(term)) hidden.push(term);
+  // Everything inside the selection is hidden, even items you had unticked before.
+  for (const f of TD.scan(input.value, hidden).findings) if (f.start < b && f.end > a) keep.delete(keyOf(f));
+  render();
+  const added = result.findings.filter(f => f.start < b && f.end > a);
+  say(`Hidden: ${added.length} item${added.length === 1 ? "" : "s"} now in the list below.`);
+  flash = new Set(added.map(keyOf)); paint();          // briefly highlight those rows in the checklist
+  clearTimeout(say.f); say.f = setTimeout(() => flash.clear(), 2000);
+});
+$("btn-hide-all").addEventListener("click", () => { keep.clear(); render(); });
+$("btn-show-all").addEventListener("click", () => { for (const f of result.findings) if (f.redactable) keep.add(keyOf(f)); render(); });
 $("flist").addEventListener("click", e => {
   const id = +e.target.dataset.find; if (!id) return;
   const f = result.findings.find(x => x.id === id); if (!f) return;

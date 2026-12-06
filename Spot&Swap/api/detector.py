@@ -11,6 +11,7 @@ from __future__ import annotations
 
 import re
 from dataclasses import dataclass, asdict, field
+from datetime import date
 
 # ---------------------------------------------------------------------------
 # Rule table
@@ -35,6 +36,11 @@ HEALTH_TERMS = (
 )
 
 
+# One word of a name. A full stop is only allowed after an initial or a common
+# abbreviation, so "...binti Ahmad. IC 0304..." stops at "Ahmad".
+NAME_PART = r"(?:(?:[A-Z]|Mohd|Muhd|Md|Abd|Hj|Hjh|Dr)\.|[A-Z][a-zA-Z'@-]+)"
+
+
 def _luhn_ok(digits: str) -> bool:
     total, alt = 0, False
     for ch in reversed(digits):
@@ -57,8 +63,12 @@ def _valid_ic(value: str) -> bool:
     d = re.sub(r"\D", "", value)
     if len(d) != 12:
         return False
-    month, day = int(d[2:4]), int(d[4:6])
-    return 1 <= month <= 12 and 1 <= day <= 31
+    # Birth date must exist on the calendar. Year 2000 is a leap year, so 29 Feb is allowed.
+    try:
+        date(2000, int(d[2:4]), int(d[4:6]))
+    except ValueError:
+        return False
+    return True
 
 
 def _valid_bank(value: str) -> bool:
@@ -70,8 +80,13 @@ RULES = [
          pattern=r"\b(?:sk-(?:proj-|ant-)?[A-Za-z0-9_-]{16,}|AKIA[0-9A-Z]{16}|"
                  r"ghp_[A-Za-z0-9]{30,}|AIza[0-9A-Za-z_-]{30,}|xox[bap]-[A-Za-z0-9-]{10,})"),
     dict(type="PASSWORD", label="Password or PIN", severity="critical", group=1,
-         pattern=r"\b(?:password|passwd|pwd|kata ?laluan|passcode|PIN)\b"
+         pattern=r"\b(?:password|passwd|pwd|kata ?laluan|passcode)\b(?:\s+(?:saya|anda|aku))?"
                  r"\s*(?::|=|\bis\b|\bialah\b|\badalah\b)\s*([^\s,;]{3,})",
+         flags=re.I),
+    # PIN values are digits only, so "my pin is broken" is not flagged.
+    dict(type="PASSWORD", label="Password or PIN", severity="critical", group=1,
+         pattern=r"\bPIN\b(?:\s+(?:saya|anda|aku|number|no\.?|code))?"
+                 r"\s*(?::|=|\bis\b|\bialah\b|\badalah\b)?\s*(\d{4,8})\b",
          flags=re.I),
     dict(type="OTP", label="OTP / TAC code", severity="critical", group=1,
          pattern=r"\b(?:OTP|TAC|verification code|kod pengesahan|security code)\b"
@@ -88,22 +103,30 @@ RULES = [
                  r"\s*(?:is|:|=|ialah)?\s*(\d[\d -]{6,20}\d)",
          flags=re.I, validator=_valid_bank),
     dict(type="PHONE", label="Phone number", severity="high",
-         pattern=r"(?<![\d+])(?:\+?6?01\d[- ]?\d{3,4}[- ]?\d{4}|0[3-9][- ]?\d{3,4}[- ]?\d{4})(?!\d)"),
+         # 012-345 6789, +6012..., +60 12..., 03-2345 6789, +60 3-..., (03) 2345 6789
+         pattern=r"(?<![\d+])(?:(?:\+?60[ -]?|0)(?:1\d|[3-9])[- ]?\d{3,4}[- ]?\d{4}"
+                 r"|\(0[3-9]\) ?\d{3,4}[- ]?\d{4})(?!\d)"),
     dict(type="EMAIL", label="Email address", severity="high",
-         pattern=r"\b[A-Za-z0-9._%+-]+@[A-Za-z0-9.-]+\.[A-Za-z]{2,}\b"),
+         # Length limits (RFC 5321) keep long documents fast: unbounded, a 50k run
+         # of "a.a.a..." took ~3 s because every position re-scanned to the end.
+         pattern=r"\b[A-Za-z0-9._%+-]{1,64}@[A-Za-z0-9.-]{1,253}\.[A-Za-z]{2,63}\b"),
     dict(type="ADDRESS", label="Home address", severity="high",
          pattern=r"\b(?:No\.?\s*\d+[A-Za-z]?\s*,\s*)?(?:Jalan|Jln|Lorong|Lrg|Taman|Tmn|"
-                 r"Persiaran|Lebuh|Kampung|Kg)\b[^\n]{0,90}?\b\d{5}\b[ ,]*[A-Za-z]+"
+                 # may wrap over several lines (forms, letters) but not across a blank line
+                 r"Persiaran|Lebuh|Kampung|Kg)\b(?:[^\n]|\n(?![ \t]*\r?\n)){0,90}?\b\d{5}\b[ ,]*[A-Za-z]+"
                  r"(?: [A-Za-z]+)?(?:,\s*(?:" + STATES + r"))?",
          flags=re.I),
     dict(type="HEALTH", label="Health information", severity="high",
          pattern=r"\b(?:" + HEALTH_TERMS + r")\b", flags=re.I),
     dict(type="NAME", label="Full name", severity="medium", group=1,
-         pattern=r"(?:[Mm]y name is|I am|I'm|[Nn]ama saya|[Ss]aya ialah|[Nn]ame\s*:|[Nn]ama\s*:)"
-                 r"\s+([A-Z][a-zA-Z'@.-]+(?:\s+(?:(?:binti|bin|bte|bt|a/l|a/p)\b|[A-Z][a-zA-Z'@.-]+)){1,5})"),
+         # Name parts are joined by spaces/tabs only, so a form's next line is never swallowed.
+         pattern=r"\b(?:[Mm]y name is|I am|I'm|[Nn]ama saya|[Ss]aya ialah|"
+                 r"(?:[Nn]ame|NAME|(?:[Nn]ama|NAMA)(?:[ \t]+(?:[Pp]enuh|PENUH))?)[ \t]*:)"
+                 r"\s+(" + NAME_PART + r"(?:[ \t]+(?:(?:binti|bin|bte|bt|a/l|a/p|A/L|A/P)\b"
+                 r"|" + NAME_PART + r")){1,5})"),
     dict(type="STUDENT_ID", label="Student / matric number", severity="medium", group=1,
-         pattern=r"\b(?:matric(?:\s*no)?|no\.?\s*matrik|student\s*(?:id|no))\b\.?"
-                 r"\s*(?:is|:|=)?\s*([A-Z0-9]{5,12})",
+         pattern=r"\b(?:matric(?:\s*(?:no|number|num))?|no\.?\s*matrik|student\s*(?:id|no|number))\b\.?"
+                 r"\s*(?:is|:|=)?\s*((?=[A-Z]*\d)[A-Z0-9]{5,12})\b",   # must contain a digit
          flags=re.I),
     dict(type="CONFIDENTIAL", label="Confidential work material", severity="medium",
          redactable=False,
@@ -113,7 +136,38 @@ RULES = [
 ]
 
 for r in RULES:
-    r["regex"] = re.compile(r["pattern"], r.get("flags", 0))
+    # ASCII: \d, \b and \s mean the same here as in the browser engine.
+    r["regex"] = re.compile(r["pattern"], r.get("flags", 0) | re.ASCII)
+
+# Text copied from Word, PDFs and web pages often uses look-alike characters
+# that would hide a value from the rules, e.g. "012\u00a0345\u20116789".
+# Rules run on a normalised copy; findings are mapped back to the original text.
+_SPACE_LIKE = "\u00a0\u1680" + "".join(map(chr, range(0x2000, 0x200B))) + "\u202f\u205f\u3000"
+_LINE_LIKE = "\u2028\u2029"
+_DASH_LIKE = "\u2010\u2011\u2012\u2013\u2014\u2015\u2212\ufe63\uff0d"
+_INVISIBLE = "\u00ad\u200b\u200c\u200d\u2060\ufeff"
+
+
+def _normalise(text: str) -> tuple[str, list[int]]:
+    """Return (normalised text, pos) where pos[i] is the original index of
+    normalised character i, plus one extra entry for the end of the text."""
+    out: list[str] = []
+    pos: list[int] = []
+    for i, ch in enumerate(text):
+        if ch in _INVISIBLE:
+            continue
+        if ch in _SPACE_LIKE:
+            ch = " "
+        elif ch in _LINE_LIKE:
+            ch = "\n"
+        elif ch in _DASH_LIKE:
+            ch = "-"
+        elif "\uff10" <= ch <= "\uff19":          # full-width digits
+            ch = chr(ord(ch) - 0xFF10 + ord("0"))
+        out.append(ch)
+        pos.append(i)
+    pos.append(len(text))
+    return "".join(out), pos
 
 SEVERITY_POINTS = {"critical": 30, "high": 15, "medium": 8}
 
@@ -147,7 +201,15 @@ EXPLAIN = {
                    "Change your student portal password and watch for odd emails from 'the university'."),
     "CONFIDENTIAL": ("Pasting confidential work material into a public AI tool can break company rules or an NDA.",
                      "Tell your supervisor or IT team so they can assess the leak."),
+    "HIDDEN": ("You marked this as private, so it is swapped for a placeholder like the rest.",
+               "Delete that chat, and think about who could misuse what you marked."),
 }
+
+# Text the user selected and asked to hide. Not a pattern rule: it is matched
+# literally (any case) after the rules run, and only fills gaps between their findings.
+HIDDEN_RULE = dict(type="HIDDEN", label="Hidden by you", severity="medium")
+MAX_HIDE_TERMS = 50
+MAX_HIDE_TERM_CHARS = 200
 
 GENERAL_RESPONSE = [
     "Delete that conversation in the AI app.",
@@ -201,19 +263,71 @@ def mask(value: str) -> str:
     return value[:2] + re.sub(r"[^\s\-@.]", "*", value[2:-2]) + value[-2:]
 
 
-def scan(text: str) -> ScanResult:
+def _subtract(span: tuple[int, int], blocked: list[tuple[int, int]]) -> list[tuple[int, int]]:
+    """The parts of span not covered by any blocked span."""
+    parts = [span]
+    for bs, be in blocked:
+        nxt = []
+        for s, e in parts:
+            if be <= s or bs >= e:
+                nxt.append((s, e))
+                continue
+            if s < bs:
+                nxt.append((s, bs))
+            if be < e:
+                nxt.append((be, e))
+        parts = nxt
+    return parts
+
+
+def _hidden_spans(text: str, norm: str, pos: list[int], terms: list[str],
+                  blocked: list[tuple[int, int]]) -> list[tuple[int, int]]:
+    """Every occurrence (any case) of each term, minus what is already covered.
+
+    Where a term overlaps a finding, only the uncovered parts are added, so the
+    union of hidden text always includes the whole selection and nothing leaks."""
+    blocked = list(blocked)
+    spans = []
+    unique = list(dict.fromkeys(terms))[:MAX_HIDE_TERMS]
+    for term in sorted(unique, key=lambda t: -len(t)):          # longer phrases first
+        needle = _normalise(term[:MAX_HIDE_TERM_CHARS])[0].strip()
+        if not any(ch.isalnum() for ch in needle):
+            continue
+        for m in re.finditer(re.escape(needle), norm, re.I):
+            s, e = pos[m.start()], pos[m.end() - 1] + 1
+            for fs, fe in _subtract((s, e), blocked):
+                while fs < fe and text[fs].isspace():
+                    fs += 1
+                while fe > fs and text[fe - 1].isspace():
+                    fe -= 1
+                if any(ch.isalnum() for ch in text[fs:fe]):
+                    spans.append((fs, fe))
+                    blocked.append((fs, fe))
+    return spans
+
+
+def scan(text: str, hide: list[str] | None = None) -> ScanResult:
+    """Find sensitive data. `hide` is extra text the user wants hidden."""
+    # Placeholders from an earlier redact() are not sensitive. Without this,
+    # "password: [PASSWORD_1]" would be flagged again when safe text is re-scanned.
+    norm, pos = _normalise(text)
+    placeholders = [(m.start(), m.end()) for m in PLACEHOLDER_RE.finditer(norm)]
     raw = []
     for priority, rule in enumerate(RULES):
         g = rule.get("group", 0)
-        for m in rule["regex"].finditer(text):
+        for m in rule["regex"].finditer(norm):
             start, end = m.start(g), m.end(g)
-            value = m.group(g)
-            if not value or start < 0:
+            if start < 0 or end <= start:
                 continue
             check = rule.get("validator")
-            if check and not check(value):
+            if check and not check(m.group(g)):
                 continue
-            raw.append((start, end, priority, rule, value))
+            if any(start < e and end > s for s, e in placeholders):
+                continue
+            # Back to positions in the original text; the value is the original
+            # characters, so redaction also removes any invisible ones inside it.
+            o_start, o_end = pos[start], pos[end - 1] + 1
+            raw.append((o_start, o_end, priority, rule, text[o_start:o_end]))
 
     # Resolve overlaps: earlier rule wins, then the longer match.
     raw.sort(key=lambda r: (r[2], -(r[1] - r[0])))
@@ -224,6 +338,15 @@ def scan(text: str) -> ScanResult:
             continue
         taken.append((start, end))
         kept.append((start, end, rule, value))
+    if hide:
+        # Only findings that get a placeholder block hidden text. A warning-only item
+        # (e.g. "CONFIDENTIAL") inside the selection is hidden too, and its warning dropped.
+        held = [(s, e) for s, e, rule, _ in kept if rule.get("redactable", True)]
+        held += [(pos[s], pos[e - 1] + 1) for s, e in placeholders]
+        spans = _hidden_spans(text, norm, pos, hide, held)
+        kept = [k for k in kept if k[2].get("redactable", True)
+                or not any(k[0] < e and k[1] > s for s, e in spans)]
+        kept += [(s, e, HIDDEN_RULE, text[s:e]) for s, e in spans]
     kept.sort(key=lambda r: r[0])
 
     counters: dict[str, int] = {}
@@ -256,9 +379,10 @@ def scan(text: str) -> ScanResult:
     return result
 
 
-def redact(text: str, result: ScanResult | None = None, keep_ids: set[int] | None = None) -> tuple[str, dict[str, str]]:
+def redact(text: str, result: ScanResult | None = None, keep_ids: set[int] | None = None,
+           hide: list[str] | None = None) -> tuple[str, dict[str, str]]:
     """Replace findings with placeholders. Returns (safe_text, mapping placeholder -> original)."""
-    result = result or scan(text)
+    result = result or scan(text, hide)
     keep_ids = keep_ids or set()
     out, last, mapping = [], 0, {}
     for f in result.findings:

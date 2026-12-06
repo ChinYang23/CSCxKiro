@@ -1,6 +1,6 @@
 @echo off
 REM Spot and Swap: start the local app on Windows. Double-click this file.
-REM First run: creates a private Python environment and installs 3 packages (needs internet once).
+REM First run: creates a private Python environment and installs 4 packages (needs internet once).
 cd /d "%~dp0"
 set "PORT=8000"
 set "URL=http://127.0.0.1:%PORT%"

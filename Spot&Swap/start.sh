@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # Spot&Swap: start the local app on Mac or Linux.
-# First run: creates a private Python environment and installs 3 packages (needs internet once).
+# First run: creates a private Python environment and installs 4 packages (needs internet once).
 set -e
 cd "$(dirname "$0")"
 PORT="${PORT:-8000}"
